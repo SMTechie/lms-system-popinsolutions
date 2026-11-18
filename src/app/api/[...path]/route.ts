@@ -42,8 +42,7 @@ import { addTeacherNotification, assignedTeacherEmail, isNotificationRecipient, 
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
-// The API uses Prisma and Node's crypto module, so keep it on the Node.js
-// runtime when it is deployed as a Vercel Function.
+// The API uses Prisma and Node's crypto module, so keep it on the Node.js runtime.
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest, context: RouteContext) {
@@ -74,16 +73,14 @@ async function handle(request: NextRequest, { params }: RouteContext) {
   const method = request.method;
   const data = await getPortalData();
   const operations = await getOperationsData();
-  if (route === "jobs/run" && ["GET", "POST"].includes(method)) {
-    // POST is used by the local Docker worker. Vercel Cron invokes this route
-    // with GET and supplies CRON_SECRET as a Bearer token. Supporting both
-    // keeps local development and the serverless production deployment aligned.
+  if (route === "jobs/run" && method === "POST") {
+    // The Docker worker invokes this route with its shared authorization secret.
     const supplied = request.headers.get("authorization")?.replace(/^Bearer /, "") || "";
-    const configuredSecrets = [process.env.JOBS_SECRET, process.env.CRON_SECRET]
-      .filter((secret): secret is string => Boolean(secret && secret.length >= 24));
-    const authorized = configuredSecrets.some((secret) =>
-      secret.length === supplied.length && timingSafeEqual(Buffer.from(secret), Buffer.from(supplied)),
-    );
+    const configured = process.env.JOBS_SECRET || "";
+    const authorized =
+      configured.length >= 24 &&
+      configured.length === supplied.length &&
+      timingSafeEqual(Buffer.from(configured), Buffer.from(supplied));
     if (!authorized) return json({ error: "Unauthorized" }, 401);
     ensureCommunicationsData(data);
     let processed = 0;

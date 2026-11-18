@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 /**
- * Applies the API-wide request safeguards before a Vercel Function runs.
+ * Applies the API-wide request safeguards before a route handler runs.
  * Next.js 16 uses the `proxy` convention in place of `middleware`.
  */
 export function proxy(request: NextRequest) {

@@ -42,8 +42,8 @@ The web app requires these values in production:
 DATABASE_URL=postgresql://popin:YOUR_PASSWORD@YOUR_DATABASE_HOST:5432/popin_lms?schema=public
 AUTH_SECRET=...
 NEXT_PUBLIC_AUTH_BYPASS=false
-NEXT_PUBLIC_APP_URL=https://your-domain.vercel.app
-APP_URL=https://your-domain.vercel.app
+NEXT_PUBLIC_APP_URL=https://your-domain.example
+APP_URL=https://your-domain.example
 ```
 
 `NEXT_PUBLIC_AUTH_BYPASS` is optional and should stay `false` in production.
@@ -120,7 +120,7 @@ npm run db:seed
 ### Docker production hosting
 
 The production stack runs PostgreSQL, a migration job, the Next.js app, and
-Nginx. Configure `.env` with a strong `POSTGRES_PASSWORD`, a random `AUTH_SECRET`,
+Caddy. Configure `.env` with a strong `POSTGRES_PASSWORD`, a random `AUTH_SECRET`,
 and your public `APP_URL` and `NEXT_PUBLIC_APP_URL`. Use a URL-safe password
 (for example a generated hexadecimal secret), because the stack constructs
 the container's database URL from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and
@@ -132,8 +132,9 @@ docker compose --env-file .env -f infra/docker-compose.prod.yml up -d --build
 
 The app connects to `postgres:5432` inside Docker. PostgreSQL has no published
 host port in this stack. The app starts after PostgreSQL is healthy and the
-migration job succeeds. Nginx serves the app and its `/api` routes on port 80;
-configure HTTPS at your hosting reverse proxy. Public Next.js settings are
+migration job succeeds. Caddy serves the app and its `/api` routes on ports 80
+and 443 and obtains HTTPS certificates when `PUBLIC_HOST` points at the server.
+Public Next.js settings are
 included during the image build, so rebuild after changing them.
 Production data persists in the `popin_pg` volume; keep regular database backups.
 
@@ -143,65 +144,6 @@ To run migrations separately or intentionally seed this deployment:
 docker compose --env-file .env -f infra/docker-compose.prod.yml run --rm migrate
 docker compose --env-file .env -f infra/docker-compose.prod.yml run --rm migrate npm run db:seed
 ```
-
-## Vercel Deployment
-
-This repo is ready to deploy to Vercel.
-
-If the app is hosted on Vercel, `DATABASE_URL` must point to a reachable address
-for your Docker-hosted PostgreSQL server, with the server's required TLS settings.
-`localhost` and Docker service names are only valid on the database host or its
-Docker network; they cannot be used by Vercel. Restrict remote database access
-to your hosting network.
-
-Use these project settings:
-
-- Root Directory: `.`
-- Framework Preset: `Next.js`
-- Install Command: `npm install`
-- Build Command: configured in `vercel.json`. Production deployments apply
-  `npm run db:migrate` before `npm run build`; preview deployments only build.
-
-Set these environment variables in Vercel:
-
-- `DATABASE_URL`
-- `AUTH_SECRET`
-- `NEXT_PUBLIC_AUTH_BYPASS=false`
-- `NEXT_PUBLIC_APP_URL`
-- `APP_URL`
-- `JOBS_SECRET` (a unique random value of at least 24 characters)
-- `CRON_SECRET` (a different unique random value of at least 24 characters)
-
-If you are enabling live integrations, also set:
-
-- `RESEND_API_KEY`
-- `RESEND_FROM_EMAIL`
-- `RESEND_FROM`
-- `TWILIO_ACCOUNT_SID`
-- `TWILIO_AUTH_TOKEN`
-- `TWILIO_FROM_NUMBER`
-- `TWILIO_MESSAGING_SERVICE_SID`
-- `TWILIO_WHATSAPP_FROM`
-- `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`
-- `PAYSTACK_SECRET_KEY`
-
-Notes:
-
-- Prisma client generation is automated during `postinstall`, which is Vercel-safe.
-- Production Vercel deployments run `npm run db:migrate` before the build. The
-  migration command is safe to rerun because Prisma records applied migrations.
-- The Vercel Cron configuration calls `/api/jobs/run` daily at midnight UTC in production to
-  dispatch scheduled communications, process queued assessment work, and clear
-  expired security records. Vercel supplies `CRON_SECRET` as its bearer token;
-  do not use the local Docker worker in Vercel.
-- To deploy automatically from GitHub pushes, configure the `production`
-  environment secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and
-  `VERCEL_PROJECT_ID`. The `Deploy Vercel Production` workflow deploys every
-  push to `main`.
-- Run `npm run db:seed` only if you intentionally want seeded records in that environment.
-- Set the Paystack callback to `https://your-domain.vercel.app/parent-portal/payment-callback` or a custom domain equivalent.
-- Set the Twilio status callback to `https://your-domain.vercel.app/api/webhooks/twilio/status`.
-- Set the Paystack webhook to `https://your-domain.vercel.app/api/webhooks/paystack`.
 
 ## Scripts
 

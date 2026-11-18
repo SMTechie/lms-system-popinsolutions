@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   BedDouble,
@@ -10,7 +10,6 @@ import {
   GraduationCap,
   Kanban,
   LayoutDashboard,
-  LogOut,
   Mail,
   MessageCircleCode,
   Package,
@@ -47,9 +46,9 @@ type NavGroup = {
 const navGroups: NavGroup[] = [
   {
     label: 'Overview',
-    roles: ['ADMIN'],
+    roles: ['ADMIN', 'TEACHER', 'TRANSPORT_COORDINATOR', 'BUS_OPERATOR', 'FINANCE_OFFICER', 'RECEPTIONIST'],
     items: [
-      { path: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'TEACHER'] },
+      { path: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'TEACHER', 'TRANSPORT_COORDINATOR', 'BUS_OPERATOR', 'FINANCE_OFFICER', 'RECEPTIONIST'] },
       { path: '/analytics', label: 'Analytics', icon: BarChart3, roles: ['ADMIN', 'TEACHER'] },
       { path: '/boards', label: 'Boards', icon: Kanban, roles: ['ADMIN', 'TEACHER'] },
     ],
@@ -112,35 +111,11 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
     Object.fromEntries(navGroups.map((group) => [group.label, false])),
   );
   const location = useLocation();
-  const navigate = useNavigate();
-  const { logout, user } = useAuth();
+  const { user } = useAuth();
   const { branding } = useBranding();
 
   const activeRole = user?.role || 'ADMIN';
   const schoolName = branding?.schoolName || 'POPIN School';
-  const profileName = user?.name || 'Workspace User';
-  const roleLabel =
-    activeRole === 'PARENT'
-      ? 'Parent access'
-      : activeRole === 'TEACHER'
-        ? 'Teacher workspace'
-        : activeRole === 'STUDENT'
-          ? 'Student access'
-          : activeRole === 'TRANSPORT_COORDINATOR'
-            ? 'Transport coordination'
-            : activeRole === 'BUS_OPERATOR'
-              ? 'Bus operations'
-              : activeRole === 'FINANCE_OFFICER'
-                ? 'Finance operations'
-                : activeRole === 'RECEPTIONIST'
-                  ? 'Reception desk'
-                  : 'Administration';
-  const initials = profileName
-    .split(/\s+/)
-    .map((part) => part[0] || '')
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
 
   const visibleGroups = useMemo(
     () =>
@@ -156,12 +131,6 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
 
   const toggleGroup = (label: string) => {
     setOpenGroups((current) => ({ ...current, [label]: !current[label] }));
-  };
-
-  const signOut = () => {
-    logout();
-    navigate('/login', { replace: true });
-    onMobileClose();
   };
 
   const content = (
@@ -252,36 +221,6 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         </div>
       </nav>
 
-      <div className="border-t border-white/10 p-3">
-        {!collapsed ? (
-          <div className="rounded-2xl bg-white/6 p-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-xs font-bold text-white">
-                {initials || 'PU'}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-white">{profileName}</p>
-                <p className="truncate text-xs text-white/45">{roleLabel}</p>
-              </div>
-            </div>
-            <button
-              onClick={signOut}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-semibold text-white/85 transition hover:bg-white/10"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign out
-            </button>
-          </div>
-        ) : (
-          <button
-            onClick={signOut}
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-white/80"
-            title="Sign out"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        )}
-      </div>
     </div>
   );
 

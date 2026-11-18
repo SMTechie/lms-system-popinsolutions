@@ -1,6 +1,12 @@
 name: Release
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: docker-production-release
+  cancel-in-progress: false
 permissions:
   contents: read
   packages: write
