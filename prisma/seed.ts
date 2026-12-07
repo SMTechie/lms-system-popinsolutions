@@ -12,7 +12,7 @@ function createCleanPortalData(input: {
   teacherEmail: string;
   teacherName: string;
 }) {
-  const data = defaultPortalData();
+  const data: any = defaultPortalData();
 
   data.parent.guardianEmail = input.parentEmail;
   data.parent.guardianName = input.parentName;
@@ -56,6 +56,7 @@ function createCleanPortalData(input: {
   data.notifications = [];
   data.boards = [];
   data.teacherAssistant = { assessments: [] };
+  data.transport = { applications: [], vehicles: [], routes: [], assignments: [], attendance: [] };
 
   data.identityProviders = (data.identityProviders || []).map((provider: any) => ({
     ...provider,
@@ -176,7 +177,7 @@ function populateThreeMonthHistory(portal: any, operations: any, end: Date) {
 }
 
 function addTwelveMonthCoverage(portal: any, operations: any, end: Date) {
-  const learners = portal.learners.filter((learner: any) => learner.status === "ACTIVE").slice(0, 18);
+  const learners = portal.learners.filter((learner: any) => learner.status === "ACTIVE").slice(0, 60);
   const subjects = ["Mathematics", "English", "Natural Sciences", "Life Skills"];
 
   for (let month = 0; month < 12; month += 1) {
@@ -260,6 +261,54 @@ function addTwelveMonthCoverage(portal: any, operations: any, end: Date) {
   }
 }
 
+function addExpandedSchoolAndTransportData(portal: any, end: Date) {
+  const grades = [
+    { id: "grade-7", name: "Grade 7", code: "G7" },
+    { id: "grade-10", name: "Grade 10", code: "G10" },
+  ];
+  for (const grade of grades) if (!portal.grades.some((item: any) => item.id === grade.id)) portal.grades.push(grade);
+  const classDefinitions = [
+    ["class-7a", "7A", "grade-7", "A11", "Naledi Molefe", "teacher.naledi@popin.school"],
+    ["class-7b", "7B", "grade-7", "A12", "Thabo Mthembu", "teacher.mthembu@popin.school"],
+    ["class-7c", "7C", "grade-7", "A13", "Lerato Naidoo", "teacher.naidoo@popin.school"],
+    ["class-10a", "10A", "grade-10", "D11", "Daniel Jacobs", "teacher.jacobs@popin.school"],
+    ["class-10b", "10B", "grade-10", "D12", "Thabo Mthembu", "teacher.mthembu@popin.school"],
+    ["class-10c", "10C", "grade-10", "D13", "Lerato Naidoo", "teacher.naidoo@popin.school"],
+  ];
+  for (const [id, name, gradeId, room, teacherName, teacherEmail] of classDefinitions) {
+    if (!portal.classes.some((item: any) => item.id === id)) portal.classes.push({ id, name, gradeId, room, teacherName, teacherEmail, grade: portal.grades.find((grade: any) => grade.id === gradeId), learners: [], assignments: [{ subject: "Mathematics" }, { subject: "English" }, { subject: "Natural Sciences" }], timetable: [], workItems: [] });
+  }
+  const firstNames = ["Mandla", "Keletso", "Zuri", "Sibongile", "Tumi", "Karabo", "Mia", "Lwazi", "Naledi", "Anele", "Khumo", "Dumisani", "Tshireletso", "Sinethemba", "Reneilwe", "Tshepo", "Lerato", "Ayanda", "Banele", "Onalenna", "Masego", "Kagiso", "Nosipho", "Sibusiso"];
+  const lastNames = ["Mahlangu", "Ndlovu", "Maseko", "Pillay", "Khumalo", "Botha"];
+  firstNames.forEach((firstName, index) => {
+    const lastName = lastNames[index % lastNames.length];
+    const schoolClass = portal.classes.find((item: any) => item.id === classDefinitions[index % classDefinitions.length][0]);
+    const learnerId = `learner-campus-${index + 1}`;
+    const learner = { id: learnerId, firstName, lastName, preferredName: firstName, dateOfBirth: `201${index % 4}-0${(index % 8) + 1}-${String((index % 20) + 1).padStart(2, "0")}`, identityNumber: `SYN${String(8000 + index).padStart(6, "0")}`, email: `${firstName.toLowerCase()}.${lastName.toLowerCase()}@students.example.test`, phone: "", studentNumber: `LRA-${String(8001 + index).padStart(4, "0")}`, gradeId: schoolClass.gradeId, classId: schoolClass.id, status: "ACTIVE", medicalNotes: index % 9 === 0 ? "Synthetic medical support note on file." : "", guardians: [{ id: `guardian-link-campus-${index + 1}`, learnerId, guardian: { id: `guardian-campus-${index + 1}`, email: `parent.${firstName.toLowerCase()}.${lastName.toLowerCase()}@families.example.test`, name: `${firstName} Guardian` }, relationshipType: index % 2 ? "Parent" : "Guardian", status: "VERIFIED", isPrimary: true, viewFees: true, payFees: true, viewReports: true, viewHomework: true, receiveAnnouncements: true, messageTeachers: true, authorisePickup: true, submitApplications: true, bookAppointments: true, viewHostel: true, applyHostel: true, viewHostelBilling: true, submitHostelConcerns: true, viewHostelMovement: true, applyTransport: true }], classHistory: [{ id: `history-campus-${index + 1}`, changedAt: dateAt(end, 330 - index * 3), reason: "Synthetic annual placement" }] };
+    portal.learners.push(learner);
+    schoolClass.learners.push(learner);
+  });
+
+  portal.transport.vehicles.push(...[
+    { id: "vehicle-north", registration: "LRA 101 GP", name: "North Campus Shuttle", capacity: 24, driverName: "Mpho Dube", driverPhone: "+27 82 555 0101", status: "ACTIVE", createdAt: dateAt(end, 340) },
+    { id: "vehicle-south", registration: "LRA 102 GP", name: "South Campus Shuttle", capacity: 28, driverName: "Sizwe Nkosi", driverPhone: "+27 82 555 0102", status: "ACTIVE", createdAt: dateAt(end, 340) },
+    { id: "vehicle-east", registration: "LRA 103 GP", name: "East Campus Shuttle", capacity: 22, driverName: "Nomsa Zulu", driverPhone: "+27 82 555 0103", status: "ACTIVE", createdAt: dateAt(end, 340) },
+  ]);
+  portal.transport.routes.push(...[
+    { id: "route-north", name: "North Route", vehicleId: "vehicle-north", morningTime: "06:45", afternoonTime: "15:20", stops: ["Fourways", "Douglasdale", "Bryanston"], status: "ACTIVE", createdAt: dateAt(end, 330) },
+    { id: "route-south", name: "South Route", vehicleId: "vehicle-south", morningTime: "06:40", afternoonTime: "15:15", stops: ["Sandton", "Rosebank", "Parktown"], status: "ACTIVE", createdAt: dateAt(end, 330) },
+    { id: "route-east", name: "East Route", vehicleId: "vehicle-east", morningTime: "06:50", afternoonTime: "15:25", stops: ["Alexandra", "Wynberg", "Marlboro"], status: "ACTIVE", createdAt: dateAt(end, 330) },
+  ]);
+  portal.learners.slice(0, 36).forEach((learner: any, index: number) => {
+    const route = portal.transport.routes[index % portal.transport.routes.length];
+    portal.transport.applications.push({ id: `transport-application-${index + 1}`, learnerId: learner.id, status: index % 7 === 0 ? "PENDING" : "APPROVED", submittedAt: dateAt(end, 300 - index * 4), pickupStop: route.stops[index % route.stops.length] });
+    if (index % 7 !== 0) portal.transport.assignments.push({ id: `transport-assignment-${index + 1}`, learnerId: learner.id, routeId: route.id, stop: route.stops[index % route.stops.length], status: "ACTIVE", assignedAt: dateAt(end, 290 - index * 3), assignedBy: "admin@popin.school" });
+  });
+  portal.transport.assignments.forEach((assignment: any, index: number) => {
+    for (let month = 0; month < 12; month += 1) portal.transport.attendance.push({ id: `transport-attendance-${index}-${month}`, learnerId: assignment.learnerId, assignmentId: assignment.id, direction: month % 2 ? "DROP_OFF" : "BOARDING", scannedAt: dateAt(end, 330 - month * 30 - (index % 5), month % 2 ? 15 : 7), scannedBy: "Synthetic transport monitor" });
+  });
+}
+
 async function main() {
   if (process.env.SEED_ALLOW_RESET !== "true") throw new Error("Refusing to reset data. Set SEED_ALLOW_RESET=true only for an approved disposable environment.");
   const schoolName = process.env.SEED_SCHOOL_NAME || "Larkspur Ridge Academy (Synthetic)";
@@ -285,6 +334,7 @@ async function main() {
   const portalData = createCleanPortalData({ parentEmail, parentName, teacherEmail, teacherName });
   const operationsData = createCleanOperationsData();
   populateThreeMonthHistory(portalData, operationsData, historyEnd);
+  addExpandedSchoolAndTransportData(portalData, historyEnd);
   addTwelveMonthCoverage(portalData, operationsData, historyEnd);
 
   await prisma.auditLog.deleteMany();
@@ -296,7 +346,7 @@ async function main() {
   await prisma.oAuthState.deleteMany();
   await prisma.dataRecord.deleteMany();
   await prisma.setting.deleteMany();
-  await prisma.user.deleteMany();
+  if (process.env.SEED_PRESERVE_USERS !== "true") await prisma.user.deleteMany();
 
   await prisma.user.upsert({
     where: { email: adminEmail },
@@ -386,6 +436,35 @@ async function main() {
       role: "TEACHER",
       passwordHash: teacherPasswordHash
     }
+  });
+
+  const [seedAdmin, seedParent] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { email: adminEmail } }),
+    prisma.user.findUniqueOrThrow({ where: { email: parentEmail } }),
+  ]);
+  await prisma.supplier.createMany({
+    data: [
+      ["Larkspur Office Supplies", "orders@larkspuroffice.example.test", "+27 10 555 0201", "Randburg, Johannesburg"],
+      ["Campus Science Equipment", "sales@campusscience.example.test", "+27 10 555 0202", "Midrand, Johannesburg"],
+      ["Scholars Uniform House", "accounts@uniformhouse.example.test", "+27 10 555 0203", "Sandton, Johannesburg"],
+      ["Active Schools Sport", "service@activeschools.example.test", "+27 10 555 0204", "Roodepoort, Johannesburg"],
+      ["Bright Future Stationery", "hello@brightfuture.example.test", "+27 10 555 0205", "Centurion, Pretoria"],
+      ["Safe Campus Facilities", "support@safecampus.example.test", "+27 10 555 0206", "Fourways, Johannesburg"],
+    ].map(([name, email, phone, address]) => ({ name, email, phone, address, active: true })),
+  });
+  await prisma.storeOrder.createMany({
+    data: operationsData.store.orders.map((order: any, index: number) => ({
+      id: order.id,
+      userId: index % 2 ? seedParent.id : seedAdmin.id,
+      email: index % 2 ? parentEmail : adminEmail,
+      status: order.status || "PLACED",
+      paymentStatus: ["PAID", "PROCESSING", "READY_FOR_COLLECTION", "COLLECTED"].includes(order.status) ? "PAID" : "PENDING",
+      paymentMethod: order.paymentMethod || "eft",
+      totalAmount: Number(order.totalAmount || 0),
+      items: order.items || [],
+      collectionLocation: "Uniform Room",
+      createdAt: new Date(order.createdAt),
+    })),
   });
 
   await prisma.setting.upsert({
