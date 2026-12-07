@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { readRecordData, writeRecordData } from "./recordStorage";
+import { syncNormalizedPortalData } from "./normalizedData";
 
 const now = () => new Date().toISOString();
 
@@ -989,6 +990,7 @@ export async function getPortalData() {
 
 export async function savePortalData(data: PortalData) {
   await writeRecordData("portal-data", data);
+  await syncNormalizedPortalData(data);
   return data;
 }
 

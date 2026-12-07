@@ -142,3 +142,274 @@ model AuditLog {
   metadata  Json?
   createdAt DateTime @default(now())
 }
+
+model Grade {
+  id        String        @id
+  name      String
+  code      String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  classes   SchoolClass[]
+  students  Student[]
+}
+
+model SchoolClass {
+  id           String    @id
+  name         String
+  gradeId      String?
+  room         String?
+  teacherName  String?
+  teacherEmail String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  grade        Grade?    @relation(fields: [gradeId], references: [id], onDelete: SetNull)
+  students     Student[]
+  @@index([gradeId])
+}
+
+model Student {
+  id             String            @id
+  studentNumber  String?           @unique
+  firstName      String
+  lastName       String
+  preferredName  String?
+  dateOfBirth    DateTime?
+  identityNumber String?
+  email          String?
+  phone          String?
+  status         String            @default("ACTIVE")
+  medicalNotes   String?
+  gradeId        String?
+  classId        String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  grade          Grade?            @relation(fields: [gradeId], references: [id], onDelete: SetNull)
+  schoolClass    SchoolClass?      @relation(fields: [classId], references: [id], onDelete: SetNull)
+  guardians      StudentGuardian[]
+  attendance     AttendanceRecord[]
+  fees           FeeRecord[]
+  payments       PaymentRecord[]
+  reports        StudentReport[]
+  @@index([gradeId])
+  @@index([classId])
+  @@index([email])
+}
+
+model Guardian {
+  id        String            @id
+  email     String?           @unique
+  name      String
+  phone     String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  students  StudentGuardian[]
+}
+
+model StudentGuardian {
+  id           String   @id
+  studentId    String
+  guardianId   String
+  relationship String?
+  isPrimary    Boolean  @default(false)
+  status       String   @default("VERIFIED")
+  permissions  Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian     Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  @@unique([studentId, guardianId])
+  @@index([guardianId])
+}
+
+model AttendanceRecord {
+  id          String   @id
+  studentId   String
+  date        DateTime
+  status      String
+  note        String?
+  capturedBy  String?
+  submittedAt DateTime?
+  createdAt   DateTime @default(now())
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@index([studentId, date])
+}
+
+model FeeRecord {
+  id        String   @id
+  studentId String
+  term      String?
+  category  String?
+  amount    Decimal  @db.Decimal(12, 2)
+  paidAmount Decimal @default(0) @db.Decimal(12, 2)
+  dueDate   DateTime?
+  reference String?
+  status    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  payments  PaymentRecord[]
+  @@index([studentId, dueDate])
+}
+
+model PaymentRecord {
+  id        String   @id
+  studentId String
+  feeId     String?
+  amount    Decimal  @db.Decimal(12, 2)
+  method    String?
+  reference String?
+  paidAt    DateTime?
+  status    String
+  createdAt DateTime @default(now())
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fee       FeeRecord? @relation(fields: [feeId], references: [id], onDelete: SetNull)
+  @@index([studentId, paidAt])
+  @@index([feeId])
+}
+
+model StudentReport {
+  id          String   @id
+  studentId   String
+  term        String?
+  average     Float?
+  publishedAt DateTime?
+  comment     String?
+  subjects    Json?
+  createdAt   DateTime @default(now())
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@index([studentId, publishedAt])
+}
+
+model AdmissionApplication {
+  id          String   @id
+  reference   String?  @unique
+  studentId   String?
+  status      String
+  submittedAt DateTime?
+  channel     String?
+  payload     Json?
+  createdAt   DateTime @default(now())
+  @@index([studentId])
+}
+
+model HostelRollCall {
+  id           String   @id
+  date         DateTime
+  buildingId   String?
+  status       String?
+  presentCount Int      @default(0)
+  absentCount  Int      @default(0)
+  capturedBy   String?
+  createdAt    DateTime @default(now())
+  @@index([date])
+}
+
+model CommunicationCampaign {
+  id             String   @id
+  name           String
+  channel        String?
+  status         String?
+  scheduledAt    DateTime?
+  audience       String?
+  deliveryCount  Int      @default(0)
+  deliveredCount Int      @default(0)
+  failedCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+  @@index([scheduledAt])
+}
+
+model CalendarEvent {
+  id        String   @id
+  title     String
+  startsAt  DateTime
+  endsAt    DateTime?
+  location  String?
+  audience  String?
+  createdAt DateTime @default(now())
+  @@index([startsAt])
+}
+
+model AssessmentRecord {
+  id           String   @id
+  name         String
+  subject      String?
+  type         String?
+  classIds     Json?
+  gradeId      String?
+  totalMarks   Float?
+  dueAt        DateTime?
+  status       String?
+  submissions  Json?
+  createdAt    DateTime @default(now())
+  @@index([dueAt])
+}
+
+model InventoryItem {
+  id           String   @id
+  name         String
+  sku          String?  @unique
+  type         String?
+  tracking     String?
+  reorderPoint Int?     
+  minStock     Int?
+  isActive     Boolean  @default(true)
+  categoryId   String?
+  unitId       String?
+  payload      Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model InventoryMovement {
+  id          String   @id
+  itemId      String?
+  reference   String?
+  type        String?
+  quantity    Int?
+  locationId  String?
+  reason      String?
+  unitCost    Decimal? @db.Decimal(12, 2)
+  occurredAt  DateTime
+  payload     Json?
+  createdAt   DateTime @default(now())
+  @@index([itemId, occurredAt])
+}
+
+model RequisitionRecord {
+  id          String   @id
+  reference   String?  @unique
+  title       String
+  department  String?
+  priority    String?
+  status      String?
+  createdOn   DateTime
+  payload     Json?
+  createdAt   DateTime @default(now())
+  @@index([createdOn])
+}
+
+model SupportTicket {
+  id          String   @id
+  title       String
+  category    String?
+  priority    String?
+  status      String?
+  assignee    String?
+  createdOn   DateTime
+  payload     Json?
+  createdAt   DateTime @default(now())
+  @@index([createdOn])
+}
+
+model StoreProduct {
+  id          String   @id
+  name        String
+  sku         String?  @unique
+  slug        String?  @unique
+  price       Decimal  @db.Decimal(12, 2)
+  stock       Int      @default(0)
+  isActive    Boolean  @default(true)
+  payload     Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

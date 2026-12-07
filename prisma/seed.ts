@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { defaultOperationsData } from "../src/server/operations";
 import { defaultPortalData } from "../src/server/portalData";
+import { syncNormalizedOperationsData, syncNormalizedPortalData } from "../src/server/normalizedData";
 
 const prisma = new PrismaClient();
 
@@ -174,9 +175,95 @@ function populateThreeMonthHistory(portal: any, operations: any, end: Date) {
   operations.store.products.forEach((product: any, index: number) => { operations.store.stockHistory[product.id] = Array.from({ length: 4 }, (_, entry) => ({ id: `stock-history-${index}-${entry}`, type: entry === 0 ? "RESTOCK" : "SALE", quantityChange: entry === 0 ? product.stockQuantity + 10 : -1, previousQuantity: product.stockQuantity + 10 - entry, newQuantity: product.stockQuantity + 10 - entry + (entry === 0 ? product.stockQuantity : -1), reason: entry === 0 ? "Supplier delivery" : "Uniform sale", createdAt: dateAt(end, 10 + entry * 20 + index, 11) })); operations.store.salesHistory[product.id] = operations.store.orders.filter((order: any) => order.items[0].productId === product.id).map((order: any, saleIndex: number) => ({ id: `sale-history-${index}-${saleIndex}`, quantity: order.items[0].quantity, price: order.items[0].price, order: { id: order.id, createdAt: order.createdAt, status: order.status } })); });
 }
 
+function addTwelveMonthCoverage(portal: any, operations: any, end: Date) {
+  const learners = portal.learners.filter((learner: any) => learner.status === "ACTIVE").slice(0, 18);
+  const subjects = ["Mathematics", "English", "Natural Sciences", "Life Skills"];
+
+  for (let month = 0; month < 12; month += 1) {
+    const daysAgo = 330 - month * 30;
+    const monthDate = dateAt(end, daysAgo, 10);
+    const monthLabel = monthDate.slice(0, 7);
+    const term = `Term ${Math.min(4, Math.floor(month / 3) + 1)}`;
+
+    learners.forEach((learner: any, learnerIndex: number) => {
+      for (let week = 0; week < 4; week += 1) {
+        const dayOffset = Math.max(0, daysAgo - week * 6 - (learnerIndex % 3));
+        portal.parent.attendance.push({
+          id: `attendance-year-${month}-${learnerIndex}-${week}`,
+          learnerId: learner.id,
+          date: dateAt(end, dayOffset, 7).slice(0, 10),
+          status: week === 2 && learnerIndex % 7 === 0 ? "ABSENT" : week === 1 && learnerIndex % 5 === 0 ? "LATE" : "PRESENT",
+          note: learnerIndex % 7 === 0 && week === 2 ? "Guardian supplied an absence note." : "",
+          capturedBy: learnerIndex % 2 ? "Lerato Naidoo" : "Thabo Mthembu",
+          submittedAt: dateAt(end, dayOffset, 7),
+        });
+      }
+
+      portal.parent.fees.push({
+        id: `fee-year-${month}-${learnerIndex}`,
+        learnerId: learner.id,
+        term,
+        category: learnerIndex % 4 === 0 ? "Transport" : "Tuition",
+        amount: 9200 + (learnerIndex % 5) * 300,
+        paidAmount: month < 10 && learnerIndex % 4 !== 0 ? 9200 + (learnerIndex % 5) * 300 : learnerIndex % 3 === 0 ? 4600 : 0,
+        dueDate: dateAt(end, Math.max(0, daysAgo - 10), 12).slice(0, 10),
+        reference: `INV-${monthLabel.replace("-", "")}-${String(learnerIndex + 1).padStart(3, "0")}`,
+        status: month < 10 && learnerIndex % 4 !== 0 ? "PAID" : learnerIndex % 3 === 0 ? "PARTIAL" : "UNPAID",
+      });
+      if (learnerIndex % 3 !== 2) portal.parent.payments.push({
+        id: `payment-year-${month}-${learnerIndex}`,
+        learnerId: learner.id,
+        feeId: `fee-year-${month}-${learnerIndex}`,
+        amount: learnerIndex % 3 === 0 ? 4600 : 9200 + (learnerIndex % 5) * 300,
+        method: learnerIndex % 2 ? "EFT" : "CARD",
+        reference: `PAY-${monthLabel.replace("-", "")}-${learnerIndex + 1}`,
+        paidAt: dateAt(end, Math.max(0, daysAgo - 3), 11),
+        status: month === 11 && learnerIndex % 5 === 0 ? "PENDING_VERIFICATION" : "VERIFIED",
+      });
+    });
+
+    portal.parent.reports.push(...learners.slice(0, 6).map((learner: any, learnerIndex: number) => ({
+      id: `report-year-${month}-${learnerIndex}`,
+      learnerId: learner.id,
+      term,
+      average: 58 + ((month * 3 + learnerIndex * 4) % 32),
+      publishedAt: monthDate,
+      teacherComment: "Synthetic term progress record for pre-production testing.",
+      subjects: subjects.map((name, subjectIndex) => ({ name, mark: 55 + ((month + learnerIndex * 3 + subjectIndex * 5) % 40), grade: "B" })),
+    })));
+    portal.parent.notifications.push({ id: `notification-year-${month}`, type: "school", title: `${term} operations update`, message: "Synthetic notification for portal and workflow testing.", createdAt: monthDate, readAt: month % 3 === 0 ? dateAt(end, Math.max(0, daysAgo - 1), 9) : null });
+    portal.parent.messages.push({ id: `message-year-${month}`, learnerId: learners[month % learners.length].id, subject: "Monthly learner update", status: month % 4 === 0 ? "OPEN" : "CLOSED", updatedAt: monthDate, messages: [{ id: `message-year-parent-${month}`, authorRole: "PARENT", authorName: "Synthetic Guardian", message: "Please share this month's progress update.", createdAt: dateAt(end, daysAgo + 1, 10) }, { id: `message-year-teacher-${month}`, authorRole: "TEACHER", authorName: "Synthetic Teacher", message: "Progress is available in the portal.", createdAt: monthDate }] });
+    portal.parent.tickets.push({ id: `parent-ticket-year-${month}`, learnerId: learners[month % learners.length].id, title: "Monthly portal support request", category: month % 2 ? "Finance" : "Academic", priority: month % 4 === 0 ? "HIGH" : "MEDIUM", status: month % 3 === 0 ? "OPEN" : "RESOLVED", description: "Synthetic support item for pre-production testing.", createdAt: monthDate, replies: [] });
+    portal.applications.forms[0].submissions.push({ id: `application-year-${month}`, submissionReference: `APP-${monthLabel.replace("-", "")}-001`, submittedAt: monthDate, status: ["SUBMITTED", "UNDER_REVIEW", "ACCEPTED", "WAITLISTED"][month % 4], submissionChannel: month % 2 ? "website" : "admin", data: { student_name: `Synthetic Applicant ${month + 1}`, guardian_name: "Synthetic Family", academic_year: end.getUTCFullYear() } });
+    portal.disciplinary.records.push({ id: `discipline-year-${month}`, learnerId: learners[month % learners.length].id, title: "Conduct follow-up", category: "Conduct", severity: month % 5 === 0 ? "HIGH" : "LOW", status: month % 3 === 0 ? "OPEN" : "RESOLVED", description: "Synthetic discipline record for workflow testing.", actionTaken: "Recorded for pre-production review.", occurredAt: monthDate, parentVisible: true, requiresAcknowledgement: month % 3 === 0, parentAcknowledgedAt: month % 3 === 0 ? null : dateAt(end, Math.max(0, daysAgo - 1), 12) });
+    portal.hostel.rollCalls.push({ id: `rollcall-year-${month}`, date: monthDate.slice(0, 10), buildingId: "hostel-building-1", status: "COMPLETED", presentCount: 20 + (month % 5), absentCount: month % 3, capturedBy: "Hostel Supervisor" });
+    portal.hostel.meals.push({ id: `meal-year-${month}`, date: monthDate.slice(0, 10), meal: month % 2 ? "DINNER" : "LUNCH", servedCount: 21 + (month % 6), menu: "Synthetic pre-production menu" });
+    portal.hostel.charges.push({ id: `hostel-charge-year-${month}`, learnerId: learners[month % learners.length].id, description: "Monthly hostel fee", billingPeriod: monthLabel, amount: 2500, paidAmount: month < 10 ? 2500 : 0, dueDate: dateAt(end, Math.max(0, daysAgo - 8), 12).slice(0, 10), status: month < 10 ? "PAID" : "UNPAID" });
+    portal.communications.campaigns.push({ id: `campaign-year-${month}`, name: "Monthly family update", channel: month % 2 ? "EMAIL" : "SMS", status: "SENT", scheduledAt: monthDate, audience: "Parents", deliveryCount: 60, deliveredCount: 58, failedCount: 2 });
+    portal.communications.calendar.push({ id: `calendar-year-${month}`, title: "Monthly school community event", startsAt: monthDate, endsAt: dateAt(end, daysAgo, 11), location: "Main campus", audience: "School community" });
+    portal.teacherAssistant.assessments.push({ id: `assessment-year-${month}`, name: `${subjects[month % subjects.length]} monthly assessment`, subject: subjects[month % subjects.length], assessmentType: "Test", classIds: [month % 2 ? "class-9b" : "class-8a"], gradeId: month % 2 ? "grade-9" : "grade-8", totalMarks: 50, dueAt: monthDate, status: "PUBLISHED", submissions: learners.slice(0, 8).map((learner: any, learnerIndex: number) => ({ learnerId: learner.id, score: 28 + ((month + learnerIndex * 3) % 20), status: "MARKED" })) });
+    portal.activity.push({ id: `activity-year-${month}`, action: "completed monthly operations review", target: `Pre-production month ${month + 1}`, actor: "System Administrator", createdAt: monthDate });
+    portal.notifications.push({ id: `ops-notification-year-${month}`, title: "Monthly operational review", message: "Synthetic cross-portal data is available for testing.", createdAt: monthDate, read: month % 2 === 0 });
+
+    operations.inventory.movements.push(...operations.inventory.items.map((item: any, itemIndex: number) => ({ id: `movement-year-${month}-${itemIndex}`, reference: `MOV-${monthLabel.replace("-", "")}-${itemIndex + 1}`, type: itemIndex % 3 ? "ISSUE" : "RECEIPT", itemId: item.id, quantity: itemIndex % 3 ? 2 + (month % 3) : 10 + month, previousQuantity: 20 + month + itemIndex, newQuantity: 25 + month + itemIndex, locationId: itemIndex % 2 ? "loc-lab" : "loc-main", reason: "Synthetic monthly inventory activity", unitCost: 20 + itemIndex, createdAt: monthDate })));
+    operations.inventory.requests.push({ id: `inventory-request-year-${month}`, reference: `INV-REQ-${monthLabel.replace("-", "")}`, locationId: month % 2 ? "loc-lab" : "loc-main", department: ["Science", "Sports", "Administration", "Uniform Store"][month % 4], status: ["SUBMITTED", "APPROVED", "FULFILLED"][month % 3], createdAt: monthDate, lines: [{ itemId: operations.inventory.items[month % operations.inventory.items.length].id, quantityRequested: 4 + (month % 6) }] });
+    operations.inventory.transfers.push({ id: `transfer-year-${month}`, reference: `TRF-${monthLabel.replace("-", "")}`, fromLocationId: "loc-main", toLocationId: "loc-lab", status: month % 4 === 0 ? "IN_TRANSIT" : "COMPLETED", createdAt: monthDate, items: [{ itemId: operations.inventory.items[month % operations.inventory.items.length].id, quantity: 2 + (month % 4) }] });
+    operations.inventory.adjustments.push({ id: `adjustment-year-${month}`, reference: `ADJ-${monthLabel.replace("-", "")}`, locationId: "loc-main", status: month % 4 ? "APPROVED" : "PENDING_APPROVAL", reason: "Synthetic monthly stock reconciliation", createdAt: monthDate, lines: [{ itemId: operations.inventory.items[month % operations.inventory.items.length].id, quantityDelta: month % 2 ? 1 : -1 }] });
+    operations.inventory.counts.push({ id: `count-year-${month}`, reference: `CNT-${monthLabel.replace("-", "")}`, locationId: month % 2 ? "loc-lab" : "loc-main", status: month === 11 ? "OPEN" : "COMPLETED", type: "Cycle Count", createdAt: monthDate });
+    operations.requisitions.push({ id: `requisition-year-${month}`, reference: `REQ-${monthLabel.replace("-", "")}`, title: "Monthly operational replenishment", description: "Synthetic twelve-month procurement history.", department: ["Administration", "Uniform Store", "Science", "Sports"][month % 4], priority: month % 4 === 0 ? "HIGH" : "MEDIUM", status: ["PENDING_APPROVAL", "APPROVED", "ORDERED", "DELIVERED"][month % 4], createdAt: monthDate, createdBy: { id: "seed-admin", name: "System Administrator", email: "admin@popin.school" }, requisition: { id: `requisition-detail-year-${month}`, budgetCode: `BUD-${monthLabel.replace("-", "")}`, requiredDate: monthDate.slice(0, 10), deliveryLocation: "Main campus", vendorPreference: "Synthetic supplier", procurementStatus: ["PENDING_APPROVAL", "APPROVED", "ORDERED", "DELIVERED"][month % 4], approvalLevel: month % 3 + 1, estimatedTotalCost: 2500 + month * 500 }, items: [{ id: `requisition-item-year-${month}`, itemName: "School supplies", category: "School operations", quantity: 6 + month, estimatedUnitCost: 140, totalCost: (6 + month) * 140, itemType: "NEW_INVENTORY" }], approvals: [], purchaseOrders: [], estimatedTotal: 2500 + month * 500 });
+    operations.tickets.push({ id: `ticket-year-${month}`, title: "Monthly operations support item", category: ["IT", "Facilities", "Uniform", "Access"][month % 4], priority: month % 5 === 0 ? "high" : "medium", assignee: "System Administrator", status: ["open", "in-progress", "resolved"][month % 3], created: monthDate.slice(0, 10) });
+    const product = operations.store.products[month % operations.store.products.length];
+    const order = { id: `order-year-${month}`, userId: "parent-seeded-1", status: ["PAID", "PROCESSING", "READY_FOR_COLLECTION", "COLLECTED"][month % 4], paymentMethod: month % 2 ? "eft" : "paystack", totalAmount: Number(product.basePrice), createdAt: monthDate, items: [{ id: `order-item-year-${month}`, productId: product.id, name: product.name, quantity: 1, price: product.basePrice }] };
+    operations.store.orders.push(order);
+    operations.store.salesHistory[product.id].push({ id: `sale-history-year-${month}`, quantity: 1, price: product.basePrice, order: { id: order.id, createdAt: order.createdAt, status: order.status } });
+    operations.store.stockHistory[product.id].push({ id: `stock-history-year-${month}`, type: "SALE", quantityChange: -1, previousQuantity: product.stockQuantity + 1, newQuantity: product.stockQuantity, reason: "Synthetic uniform sale", createdAt: monthDate });
+  }
+}
+
 async function main() {
-  const schoolName = process.env.SEED_SCHOOL_NAME || "POPIN School";
-  const schoolMotto = process.env.SEED_SCHOOL_MOTTO || "Connected school operations";
+  if (process.env.SEED_ALLOW_RESET !== "true") throw new Error("Refusing to reset data. Set SEED_ALLOW_RESET=true only for an approved disposable environment.");
+  const schoolName = process.env.SEED_SCHOOL_NAME || "Larkspur Ridge Academy (Synthetic)";
+  const schoolMotto = process.env.SEED_SCHOOL_MOTTO || "Learning together, growing with purpose";
   const adminEmail = process.env.SEED_ADMIN_EMAIL || "admin@popin.school";
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "ChangeMe123!";
   const adminName = process.env.SEED_ADMIN_NAME || "System Administrator";
@@ -194,12 +281,20 @@ async function main() {
   const parentPasswordHash = await bcrypt.hash(parentPassword, 10);
   const teacherPasswordHash = await bcrypt.hash(teacherPassword, 10);
   const seededAt = new Date().toISOString();
-  const historyEnd = new Date("2026-09-21T16:00:00.000Z");
+  const historyEnd = new Date();
   const portalData = createCleanPortalData({ parentEmail, parentName, teacherEmail, teacherName });
   const operationsData = createCleanOperationsData();
   populateThreeMonthHistory(portalData, operationsData, historyEnd);
+  addTwelveMonthCoverage(portalData, operationsData, historyEnd);
 
   await prisma.auditLog.deleteMany();
+  await prisma.storeOrder.deleteMany();
+  await prisma.document.deleteMany();
+  await prisma.supplier.deleteMany();
+  await prisma.rateLimit.deleteMany();
+  await prisma.externalIdentity.deleteMany();
+  await prisma.oAuthState.deleteMany();
+  await prisma.dataRecord.deleteMany();
   await prisma.setting.deleteMany();
   await prisma.user.deleteMany();
 
@@ -302,9 +397,10 @@ async function main() {
         primaryColor: "#0f172a",
         accentColor: "#2563eb",
         fontFamily: "Inter",
-        email: adminEmail,
-        phone: "+27 11 000 0000",
-        website: "https://popin.school",
+        email: "office@larkspurridge.example.test",
+        phone: "+27 10 555 0142",
+        website: "https://larkspurridge.example.test",
+        logoUrl: "https://placehold.co/512x512/0f3d56/ffffff?text=LRA",
         lastUpdatedAt: seededAt
       }
     },
@@ -316,16 +412,17 @@ async function main() {
         primaryColor: "#0f172a",
         accentColor: "#2563eb",
         fontFamily: "Inter",
-        email: adminEmail,
-        phone: "+27 11 000 0000",
-        website: "https://popin.school",
+        email: "office@larkspurridge.example.test",
+        phone: "+27 10 555 0142",
+        website: "https://larkspurridge.example.test",
+        logoUrl: "https://placehold.co/512x512/0f3d56/ffffff?text=LRA",
         lastUpdatedAt: seededAt
       }
     }
   });
 
   const systemSettings = [
-    ["school-profile", { schoolName, emisNumber: "", timezone: "Africa/Johannesburg", academicYear: 2026 }],
+    ["school-profile", { schoolName, emisNumber: "SYN-2026-0142", timezone: "Africa/Johannesburg", academicYear: 2026, logoUrl: "https://placehold.co/512x512/0f3d56/ffffff?text=LRA", legalName: "Larkspur Ridge Academy (Synthetic Pre-production)", contactEmail: "office@larkspurridge.example.test", contactPhone: "+27 10 555 0142", physicalAddress: "142 Larkspur Avenue, Rivonia, Johannesburg, 2191" }],
     ["users", { defaultRole: "Teacher", passwordExpiryDays: 90, archiveAlumni: true }],
     ["roles-permissions", { inheritPermissions: true, temporaryAccessHours: 8, requireApproval: true }],
     ["authentication", { mfaRequired: false, sessionTimeoutMinutes: 60, allowedDomains: "school.co.za,popin.school", ssoProvider: "None" }],
@@ -343,6 +440,7 @@ async function main() {
     ["inventory", { lowStockAlerts: true, adjustmentApproval: true, barcodeFormat: "Code 128", valuationMethod: "Weighted average" }],
     ["supply-chain", { rfqThreshold: 10000, principalApprovalThreshold: 50000, minimumQuotes: 3, preferredSuppliers: true }],
     ["finance", { currency: "ZAR", vatRate: 15, budgetWarnings: true, restrictReportsForDebt: false }],
+    ["payment-gateways", { primary: { provider: "MANUAL_EFT", enabled: false, mode: "sandbox", merchantId: "SYNTHETIC-MERCHANT", publicKey: "", secretKey: "", callbackUrl: "https://larkspurridge.example.test/api/webhooks/payments", currency: "ZAR" }, alternatives: [] }],
     ["licensing", { plan: "Enterprise", seatLimit: 250, storageGb: 100, expiryDate: "2027-06-30" }],
     ["integrations", { microsoft365: false, googleWorkspace: false, accountingProvider: "None", storageProvider: "Local" }],
     ["automation", { enabled: true, dailyTeacherDigest: true, monthlyInvoices: false, archiveAuditDays: 2555 }],
@@ -368,13 +466,13 @@ async function main() {
       value: {
         heroTitle: schoolName,
         heroSubtitle: "School operations, portals, admissions, hostel and communication in one workspace.",
-        contactEmail: adminEmail,
-        contactPhone: "+27 11 000 0000",
-        campusCity: "",
+        contactEmail: "office@larkspurridge.example.test",
+        contactPhone: "+27 10 555 0142",
+        campusCity: "Rivonia, Johannesburg",
         stats: [
-          { label: "Applications", value: 0 },
-          { label: "Open tickets", value: 0 },
-          { label: "Low stock items", value: 0 }
+          { label: "Learners", value: 40 },
+          { label: "Applications", value: 21 },
+          { label: "Open tickets", value: 16 }
         ]
       }
     },
@@ -383,13 +481,13 @@ async function main() {
       value: {
         heroTitle: schoolName,
         heroSubtitle: "School operations, portals, admissions, hostel and communication in one workspace.",
-        contactEmail: adminEmail,
-        contactPhone: "+27 11 000 0000",
-        campusCity: "",
+        contactEmail: "office@larkspurridge.example.test",
+        contactPhone: "+27 10 555 0142",
+        campusCity: "Rivonia, Johannesburg",
         stats: [
-          { label: "Applications", value: 0 },
-          { label: "Open tickets", value: 0 },
-          { label: "Low stock items", value: 0 }
+          { label: "Learners", value: 40 },
+          { label: "Applications", value: 21 },
+          { label: "Open tickets", value: 16 }
         ]
       }
     }
@@ -399,14 +497,14 @@ async function main() {
     where: { key: "marketing-integration" },
     update: {
       value: {
-        websiteBaseUrl: "https://www.popin.school",
-        webhookTargetUrl: "https://www.popin.school/api/popin/webhooks",
-        publicApplyBaseUrl: "https://www.popin.school/apply",
+        websiteBaseUrl: "https://larkspurridge.example.test",
+        webhookTargetUrl: "",
+        publicApplyBaseUrl: "https://larkspurridge.example.test/apply",
         catalogEndpoint: "/api/public/site",
         callbackEndpoint: "/api/public/branding",
         syncMode: "api_pull",
         defaultCatalogVisibility: "universal",
-        environment: "development",
+        environment: "pre-production",
         requestSigningMode: "hmac",
         requestTimeoutSeconds: 15,
         customHeaders: {
@@ -417,7 +515,7 @@ async function main() {
           delays: [60, 300, 900]
         },
         shopApiEnabled: true,
-        webhookEnabled: true,
+        webhookEnabled: false,
         applicationFormApiEnabled: true,
         lastCatalogSyncAt: new Date().toISOString()
       }
@@ -425,14 +523,14 @@ async function main() {
     create: {
       key: "marketing-integration",
       value: {
-        websiteBaseUrl: "https://www.popin.school",
-        webhookTargetUrl: "https://www.popin.school/api/popin/webhooks",
-        publicApplyBaseUrl: "https://www.popin.school/apply",
+        websiteBaseUrl: "https://larkspurridge.example.test",
+        webhookTargetUrl: "",
+        publicApplyBaseUrl: "https://larkspurridge.example.test/apply",
         catalogEndpoint: "/api/public/site",
         callbackEndpoint: "/api/public/branding",
         syncMode: "api_pull",
         defaultCatalogVisibility: "universal",
-        environment: "development",
+        environment: "pre-production",
         requestSigningMode: "hmac",
         requestTimeoutSeconds: 15,
         customHeaders: {
@@ -443,7 +541,7 @@ async function main() {
           delays: [60, 300, 900]
         },
         shopApiEnabled: true,
-        webhookEnabled: true,
+        webhookEnabled: false,
         applicationFormApiEnabled: true,
         lastCatalogSyncAt: new Date().toISOString()
       }
@@ -472,13 +570,16 @@ async function main() {
     }
   });
 
+  await syncNormalizedPortalData(portalData);
+  await syncNormalizedOperationsData(operationsData);
+
   await prisma.auditLog.createMany({
-    data: Array.from({ length: 90 }, (_, index) => ({
+    data: Array.from({ length: 365 }, (_, index) => ({
       action: ["CREATE", "UPDATE", "APPROVE", "PUBLISH", "LOGIN"][index % 5],
       entity: ["Student", "Attendance", "Payment", "Requisition", "Communication", "User"][index % 6],
       entityId: `seed-history-${index + 1}`,
       actorId: [adminEmail, teacherEmail, secondTeacherEmail][index % 3],
-      metadata: { seeded: true, period: "three-month-history", sequence: index + 1 },
+      metadata: { seeded: true, period: "twelve-month-history", sequence: index + 1 },
       createdAt: new Date(dateAt(historyEnd, index, 8 + (index % 8)))
     }))
   });
@@ -495,19 +596,9 @@ async function main() {
     }
   });
 
-  console.log("Seed complete", {
-    adminUser: {
-      email: adminEmail,
-      password: adminPassword
-    },
-    parentUser: {
-      email: parentEmail,
-      password: parentPassword
-    },
-    teacherUser: {
-      email: teacherEmail,
-      password: teacherPassword
-    }
+  console.log("Synthetic pre-production seed complete", {
+    accounts: [adminEmail, parentEmail, teacherEmail],
+    period: "rolling twelve months",
   });
 }
 

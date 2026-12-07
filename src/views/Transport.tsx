@@ -7,6 +7,8 @@ import PortalLoader from "../components/PortalLoader";
 import { apiRequest } from "../lib/api";
 import { notifyAction } from "../lib/notify";
 
+const showLegacyTransportPanels = process.env.NEXT_PUBLIC_SHOW_LEGACY_TRANSPORT_PANELS === "true";
+
 export default function Transport() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -287,7 +289,7 @@ export default function Transport() {
                 <TableSummary count={routeRows.length} page={routePage} onPageChange={setRoutePage} />
               </div>
             </section>
-            {false && (
+            {showLegacyTransportPanels && (
               <section className="grid gap-5 xl:grid-cols-2">
                 {showVehicleForm && (
                   <form
@@ -498,7 +500,7 @@ export default function Transport() {
               </div>
               <TableSummary count={assignmentRows.length} page={assignmentPage} onPageChange={setAssignmentPage} />
             </section>
-            {false && (
+            {showLegacyTransportPanels && (
               <section>
                 <form
                   onSubmit={(event) => {
@@ -570,7 +572,7 @@ export default function Transport() {
                 </form>
               </section>
             )}
-            {false && <section className="grid gap-5 xl:grid-cols-2">
+            {showLegacyTransportPanels && <section className="grid gap-5 xl:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <h3 className="font-bold text-slate-950">
                   Active route allocations

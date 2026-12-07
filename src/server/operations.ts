@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { readRecordData, writeRecordData } from "./recordStorage";
+import { syncNormalizedOperationsData } from "./normalizedData";
 
 type InventoryCategory = { id: string; name: string };
 type InventoryUnit = { id: string; name: string; abbreviation: string };
@@ -439,6 +440,7 @@ export async function getOperationsData() {
 
 export async function saveOperationsData(data: OperationsData) {
   await writeRecordData("operations", data);
+  await syncNormalizedOperationsData(data);
   return data;
 }
 

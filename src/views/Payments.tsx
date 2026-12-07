@@ -8,6 +8,7 @@ import { notifyAction } from '../lib/notify';
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10';
+const showLegacyPaymentPanels = process.env.NEXT_PUBLIC_SHOW_LEGACY_PAYMENT_PANELS === 'true';
 
 export default function Payments() {
   const [loading, setLoading] = useState(true);
@@ -226,7 +227,7 @@ export default function Payments() {
 
             {(data?.overdueFees || []).length > 0 && <section className="rounded-2xl border border-rose-200 bg-rose-50 p-5"><button type="button" onClick={() => setShowOverdueDetails((value) => !value)} className="flex w-full items-center justify-between gap-3 text-left"><div className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-rose-600" /><div><h3 className="text-sm font-bold text-rose-950">Overdue fee follow-up</h3><p className="mt-1 text-xs text-rose-700">{data.overdueFees.length} outstanding fee item(s) past their due date.</p></div></div><span className="flex items-center gap-1 text-xs font-semibold text-rose-700">{showOverdueDetails ? 'Hide details' : 'Show details'}<ChevronDown className={`h-4 w-4 transition-transform ${showOverdueDetails ? 'rotate-180' : ''}`} /></span></button>{showOverdueDetails && <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{data.overdueFees.slice(0, 6).map((fee: any) => <div key={fee.id} className="rounded-xl border border-rose-100 bg-white p-3"><p className="text-sm font-semibold text-slate-900">{fee.learnerName}</p><p className="mt-1 text-xs text-slate-500">{fee.term} · {fee.category} · Due {new Date(fee.dueDate).toLocaleDateString('en-ZA')}</p><p className="mt-2 text-sm font-bold text-rose-700">R {Number(fee.outstanding).toFixed(2)} outstanding</p></div>)}</div>}</section>}
 
-            {false && <>
+            {showLegacyPaymentPanels && <>
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -273,7 +274,7 @@ export default function Payments() {
             </>}
 
             <div className="space-y-5">
-              {false && <>
+              {showLegacyPaymentPanels && <>
               <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -364,7 +365,7 @@ export default function Payments() {
                   </table>
                 </div>
                 <TablePager count={filteredPayments.length} page={paymentPage} onChange={setPaymentPage} emptyText="No payment records match your search." />
-                {false && <div className="mt-4 space-y-3">
+                {showLegacyPaymentPanels && <div className="mt-4 space-y-3">
                   {(data?.payments || []).length ? data.payments.map((item: any) => (
                     <div key={item.id} className="rounded-2xl border border-slate-200 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -393,7 +394,7 @@ export default function Payments() {
                 <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-950">Payment plans</h3><p className="mt-1 text-xs text-slate-500">Active arrangements and balances, in one place.</p></div><input value={planSearch} onChange={(event) => { setPlanSearch(event.target.value); setPlanPage(1); }} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500 sm:w-56" placeholder="Search plan or learner..." /></div>
                 <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Plan / learner</th><th className="px-4 py-3">Instalment</th><th className="px-4 py-3">Balance</th><th className="px-4 py-3">Period</th><th className="px-4 py-3 text-right">Status</th></tr></thead><tbody className="divide-y divide-slate-100">{pageRows(filteredPlans, planPage).map((item: any) => <tr key={item.id} className="hover:bg-slate-50/70"><td className="px-4 py-3"><p className="font-semibold text-slate-900">{item.title}</p><p className="mt-0.5 text-xs text-slate-500">{item.learnerName} · {item.frequency}</p></td><td className="px-4 py-3 text-slate-700">R {Number(item.instalmentAmount || 0).toFixed(2)}</td><td className="px-4 py-3 font-medium text-slate-800">R {Number(item.balance || 0).toFixed(2)}</td><td className="px-4 py-3 text-xs text-slate-600">{item.startDate || '—'}{item.endDate ? ` to ${item.endDate}` : ''}</td><td className="px-4 py-3 text-right">{item.status === 'ACTIVE' ? <button onClick={() => void updatePlanStatus(item.id, 'COMPLETED')} className="rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-blue-700">Mark completed</button> : <StatusBadge status={item.status} />}</td></tr>)}</tbody></table></div>
                 <TablePager count={filteredPlans.length} page={planPage} onChange={setPlanPage} emptyText="No payment plans match your search." />
-                {false && <div className="mt-4 space-y-3">
+                {showLegacyPaymentPanels && <div className="mt-4 space-y-3">
                   {(data?.plans || []).length ? data.plans.map((item: any) => (
                     <div key={item.id} className="rounded-2xl border border-slate-200 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
