@@ -46,8 +46,11 @@ type RouteContext = { params: Promise<{ path: string[] }> };
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest, context: RouteContext) {
-  // The student hostel view can issue an initial access pass.
-  if ((await context.params).path[0] === "student") return withWriteTransaction(handle)(request, context);
+  const { path } = await context.params;
+  // These read paths can issue and persist a missing QR value/pass on first use.
+  const canPersistDuringRead = ["student", "students"].includes(path[0]) ||
+    (path[0] === "parent" && path[1] === "children" && path[3] === "hostel");
+  if (canPersistDuringRead) return withWriteTransaction(handle)(request, context);
   return handle(request, context);
 }
 
